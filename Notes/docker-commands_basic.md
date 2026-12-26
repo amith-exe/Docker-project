@@ -83,3 +83,42 @@ docker volume create ghost-vol
 docker volume ls
 docker volume inspect ghost-vol
 docker volume rm ghost-vol
+```
+
+## 4. Follow-Up Commands for Detached Containers
+A container started with `-d` runs in the background, so use these follow-up commands from another terminal session.
+
+```sh
+# View the container's recent combined stdout/stderr output
+# Replace <name_or_id> with a container name or ID
+docker logs <name_or_id>
+
+# Follow live stdout/stderr output until you press Ctrl+C
+docker logs -f <name_or_id>
+
+# Attach the terminal to the container's foreground process
+docker attach <name_or_id>
+
+# Gracefully stop the container with SIGTERM
+docker stop <name_or_id>
+```
+
+### Examples
+
+```sh
+# View logs from a container named web-server
+docker logs web-server
+
+# Follow logs from container ID abc123def456 in real time
+docker logs -f abc123def456
+
+# Attach to the web-server container; detach with Ctrl+P, Ctrl+Q
+docker attach web-server
+
+# Stop the web-server container
+docker stop web-server
+
+# Stop and then remove the container
+docker stop web-server
+docker rm web-server
+```
