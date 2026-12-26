@@ -1,14 +1,17 @@
 # Docker Networking, Load Balancing & Practice Lab
 
 ## 1. Offline / Isolated Containers (`--network none`)
+
 By default, Docker containers can communicate over a network. Passing `--network none` disables external networking for that container completely.
 
 ### When to Use `--network none`
+
 * **Untrusted third-party code:** Running scripts or binaries that have no reason to call the internet.
 * **Code execution sandboxes:** E-learning platforms or online judges where users submit code to execute on your host.
 * **Security audits / malware quarantine:** Inspecting a suspicious container safely without letting it make outbound requests.
 
 ### Example: Quarantine a Container and Verify Isolation
+
 ```sh
 # 1. Start a container with no network access
 docker run -d --name offline-test --network none docker/getting-started
@@ -24,13 +27,16 @@ docker stop offline-test && docker rm offline-test
 ---
 
 ## 2. Custom Bridge Networks & Internal DNS
+
 A **custom bridge network** lets a specific group of containers talk to each other privately while keeping them isolated from the host and other unrelated containers.
 
 ### Why Use Custom Bridge Networks in Real Projects
+
 * **Hide backend services:** Databases, caches, and internal app servers do **not** need `-p` published to the host machine. Only the reverse proxy / load balancer exposes a public port.
 * **Automatic DNS resolution:** When containers share a custom bridge network, Docker resolves each container's `--name` to its internal IP automatically (e.g., `caddy1` and `caddy2` work like hostnames—no hardcoded IP addresses needed).
 
 ### Core Network Commands
+
 ```sh
 # Create a custom bridge network named caddytest
 docker network create caddytest
@@ -48,6 +54,7 @@ docker network rm caddytest
 ---
 
 ## 3. Load Balancing Basics (Round-Robin)
+
 A **load balancer** sits in front of multiple backend application servers, accepts client requests, and distributes them across the backends so no single server gets overwhelmed.
 
 * **Common strategy — Round-Robin:** Routes requests sequentially one after another:
@@ -62,7 +69,9 @@ A **load balancer** sits in front of multiple backend application servers, accep
 ## 4. Full Example: Caddy Load Balancer Over a Custom Bridge Network
 
 ### Step 1: Create Backend HTML Files
+
 `index1.html`:
+
 ```html
 <html>
   <body>
@@ -72,6 +81,7 @@ A **load balancer** sits in front of multiple backend application servers, accep
 ```
 
 `index2.html`:
+
 ```html
 <html>
   <body>
@@ -81,6 +91,7 @@ A **load balancer** sits in front of multiple backend application servers, accep
 ```
 
 ### Step 2: Create the `Caddyfile` (Load Balancer Config)
+
 ```caddyfile
 localhost:80
 
@@ -88,10 +99,12 @@ reverse_proxy caddy1:80 caddy2:80 {
     lb_policy round_robin
 }
 ```
+
 * **`caddy1:80 caddy2:80`** works because all three containers share the `caddytest` bridge network, so Docker's internal DNS resolves `caddy1` and `caddy2` to their respective container IPs.
 * **`lb_policy round_robin`** alternates incoming requests between the two backends.
 
 ### Step 3: Run Backend Servers (No `-p` Host Ports!) & Load Balancer
+
 ```sh
 # Pull the official Caddy image (modern Go-based web server / reverse proxy)
 docker pull caddy
@@ -113,6 +126,7 @@ docker run -d --name caddy-lb --network caddytest -p 8880:80 \
 ```
 
 ### Step 4: Test DNS Resolution & Round-Robin Balancing
+
 ```sh
 # Test internal DNS from a temporary container inside caddytest
 docker run -it --rm --network caddytest docker/getting-started /bin/sh
@@ -141,6 +155,7 @@ curl http://localhost:8880/
 ---
 
 ## 6. Commented Quick-Lookup Command Session
+
 ```sh
 # Quarantine a container completely offline
 docker run -d --name isolated --network none docker/getting-started
@@ -171,15 +186,19 @@ docker network rm caddytest
 ## 7. Interview-Ready Answers
 
 ### "Why would you run a container with `--network none`?"
+
 To completely isolate a container from all external and inter-container network traffic. It is commonly used for running untrusted third-party code, building code-execution sandboxes, or quarantining compromised containers during security audits.
 
 ### "How do containers talk to each other by name without hardcoding IP addresses?"
+
 When containers are attached to the same **user-defined (custom) bridge network**, Docker provides built-in DNS resolution. Each container's `--name` (or Compose service name) automatically resolves to its internal container IP for all other containers on that network.
 
 ### "Why shouldn't backend application servers or databases expose `-p` ports in a load-balanced setup?"
+
 In a standard backend architecture, only the reverse proxy or load balancer should publish a port to the host/public network. Keeping backend servers and databases on an internal bridge network without `-p` shrinks the attack surface and forces all external traffic through the load balancer.
 
 ### "How does a round-robin load balancer work?"
+
 A round-robin load balancer cycles incoming requests sequentially across a pool of healthy backend servers (Server 1 -> Server 2 -> Server 1 -> Server 2) so traffic is distributed evenly.
 
 ---
@@ -187,6 +206,7 @@ A round-robin load balancer cycles incoming requests sequentially across a pool 
 ## 8. Practice Tasks (Hands-On Drills)
 
 ### Lab A: Networking & Load Balancing Drills
+
 1. **Test offline isolation:** Run `docker run -d --name offline-test --network none docker/getting-started`, execute `docker exec offline-test ping google.com -W 2`, confirm it prints `ping: bad address`, then `docker rm -f offline-test`.
 2. **Build the private network + load balancer:** Create `index1.html`, `index2.html`, and `Caddyfile`, create `caddytest`, launch `caddy1`, `caddy2` (without `-p`), and `caddy-lb` (with `-p 8880:80`).
 3. **Prove load balancing & isolation:**
@@ -195,6 +215,7 @@ A round-robin load balancer cycles incoming requests sequentially across a pool 
 4. **Clean up:** Stop and remove `caddy-lb`, `caddy1`, `caddy2`, and run `docker network rm caddytest`.
 
 ### Lab B: Containers, Ports, Exec & Volumes Micro-Tasks
+
 * [ ] **Task 1 (Containers & Lifecycle):** Pull `nginx:alpine`. Start `web1` on `-p 8081:80` and `web2` on `-p 8082:80` (both `-d`). Verify `docker ps` shows both running with distinct host ports mapping to `80/tcp`.
 * [ ] **Task 2 (Ports & Networking):** Try starting a 3rd container `web3` also on `-p 8081:80`. Verify Docker fails with `port is already allocated`. Clean up any stopped container with `docker ps -a` and `docker rm`.
 * [ ] **Task 3 (Ports & Networking):** Run `web-local` with `-p 127.0.0.1:8083:80 nginx:alpine`. Verify `docker port web-local` and `docker ps` show `127.0.0.1:8083->80/tcp` instead of `0.0.0.0:8083->80/tcp`.
