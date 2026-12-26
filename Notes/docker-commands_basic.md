@@ -52,7 +52,7 @@ Each `docker run` creates a **new** container. Use `docker start` to start an ex
 | `--mount` | `--mount type=volume,source=site-data,target=/data` | More explicit mount syntax. Prefer it when you want the mount type and source/target to be easy to read. |
 | `-i`, `--interactive` | `-i` | Keeps standard input open. Commonly paired with `-t` for a shell. |
 | `-t`, `--tty` | `-t` | Allocates a terminal. Commonly paired with `-i`: `-it`. Without a TTY, programs may not provide interactive terminal behavior. |
-| `--rm` | `--rm` | Leaves the stopped container available for inspection by default. Add `--rm` for disposable one-off containers that should be removed automatically when they exit. |
+| `--rm` | `--rm` | Leaves the stopped container available for inspection by default. Add `--rm` for disposable one-off containers that should be removed automatically when they exit; attached anonymous volumes are removed too, but named volumes remain. |
 | `--restart` | `--restart unless-stopped` | Default is `no` (do not automatically restart after exit). Use a restart policy for services that should be restarted after a failure or Docker restart. |
 
 ### Port mapping examples
@@ -190,17 +190,23 @@ Use `docker kill` only when a container is stuck or you deliberately need immedi
 
 ### Example: choose the right command
 
+For an ordinary shutdown, allow the application to clean up:
+
 ```sh
-# Normal service shutdown: let the app clean up
 docker stop --time 20 web
-
-# If it is stuck and will not exit: force it to stop
-docker kill web
-
-# Check whether it is stopped
 docker ps -a --filter name=web
+```
 
-# Remove the stopped container only if you no longer need it
+If the container is stuck and you want to bypass the graceful-stop wait, use `docker kill` **instead of** the `docker stop` command above:
+
+```sh
+docker kill web
+docker ps -a --filter name=web
+```
+
+Both commands stop the container; neither removes it. Remove the stopped container only if you no longer need to inspect or restart it:
+
+```sh
 docker rm web
 ```
 
