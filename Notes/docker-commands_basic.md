@@ -37,6 +37,29 @@
    `docker stop <CONTAINER_ID>`
    `docker rm <CONTAINER_ID>`
 
+### Open an Interactive Terminal Inside a Container
+An interactive terminal lets you type commands directly inside a container. The container must be **running** before you use `docker exec`.
+
+1. Find the container name or ID:
+   `docker ps`
+2. Start a shell in the running container:
+   `docker exec -it <CONTAINER_NAME_OR_ID> /bin/sh`
+   If the image includes Bash, you can use `docker exec -it <CONTAINER_NAME_OR_ID> /bin/bash` instead.
+3. Run commands at the container's prompt, for example:
+   `pwd`
+   `ls -la`
+4. Type `exit` to close the shell. This exits the interactive session, but does **not** stop the container.
+
+The `-i` flag keeps standard input open so you can type, and `-t` allocates a terminal so the shell behaves interactively. Many small images do not include Bash; use `/bin/sh` when `/bin/bash` is unavailable. If the container is stopped, start it first with `docker start <CONTAINER_NAME_OR_ID>`, then run `docker exec`.
+
+To create a temporary Ubuntu container and open a terminal in it in one command:
+
+```sh
+docker run --rm -it --name ubuntu-shell ubuntu:24.04 bash
+```
+
+You will land at a shell prompt inside the container. Try `whoami` or `ls /`, then run `exit`; `--rm` removes the container after you leave.
+
 ### Example B: Stateful App (`ghost`) with Env Vars & Named Volume
 1. Create a volume and pull the image:
    `docker volume create ghost-vol`
