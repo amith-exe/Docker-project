@@ -112,3 +112,28 @@ Docker combines namespaces for isolation (such as `net` for ports/interfaces, `p
 
 ### "Are namespaces a security boundary on their own?"
 No. They limit visibility and reduce accidental interference, but because containers share the host kernel, strong security still requires `cgroups`, dropped capabilities, seccomp/MAC policies, non-root execution, or VM-level isolation for untrusted workloads.
+
+## Without Namespaces vs. With Namespaces (Concrete Examples)
+
+### 1. Network (`net`): Port & Interface Collisions
+* **Without a `net` namespace:** Two web servers on the same host try to bind `0.0.0.0:80`. The second one fails with `address already in use`, and any `ip addr` or firewall rule change affects the whole machine.
+* **With a `net` namespace:** Server A (`web1`) and Server B (`web2`) each have their own `eth0` and `lo`, so both bind port `80` internally; Docker maps them to separate host ports (`-p 8081:80` and `-p 8082:80`).
+
+### 2. PID (`pid`): Process Visibility & PID 1 Clashes
+* **Without a `pid` namespace:** Every process shares one flat PID table. A container app can't act as PID `1` cleanly, and `ps aux` inside it exposes every daemon running on the host (and can let a stray `kill` hit unrelated processes).
+* **With a `pid` namespace:** Inside the container, the app is PID `1` and only sees its own child processes, while the host kernel still tracks it under a host PID (e.g., `4821`).
+
+### 3. Mount (`mnt`): Filesystem & Volume Leaks
+* **Without a `mnt` namespace:** Mounting `/var/lib/ghost/content` or swapping `/usr/share/nginx/html/index.html` alters the host's mount table directly, risking broken paths or accidental overwrites across apps.
+* **With a `mnt` namespace:** Mounts stay scoped to that process tree—two containers can mount different files at the exact same path without clobbering each other or the host.
+
+### 4. UTS (`uts`): Hostname Collisions
+* **Without a `uts` namespace:** Running `hostname api-worker` inside a job renames the entire Linux machine, breaking SSH prompts, logs, and monitoring agents.
+* **With a `uts` namespace:** `hostname api-worker` only changes the name inside that namespace; the host keeps its real hostname.
+
+### Quick Terminal Check (`unshare`)
+```sh
+# Compare host hostname vs. isolated UTS namespace
+hostname
+sudo unshare --uts sh -c 'hostname isolated-node; hostname'
+hostname   # Unchanged on the host
