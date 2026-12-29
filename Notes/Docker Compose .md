@@ -220,3 +220,136 @@ volumes:
 3. Run `docker compose up -d`, then verify containers with `docker compose ps` and the network with `docker network ls`.
 4. Stream logs with `docker compose logs -f mongo-express` until connected, then open `http://127.0.0.1:8080`.
 5. Test normal teardown with `docker compose down`, then `docker compose up -d` again to confirm the network is recreated and named volumes retain data.
+---
+
+## 8. Extension Note: YAML Syntax in Detail (Mapped to Dictionaries & Arrays)
+
+YAML is just a clean, indentation-based way to write **nested dictionaries (key-value maps)** and **arrays (ordered lists)**—the exact same data structures you already use in Python (`dict` / `list`), JavaScript (`object` / `array`), or JSON.
+
+### 8.1 Side-by-Side Mental Model: YAML vs. Dictionary/Array (JSON / Python)
+
+| Concept | YAML Syntax | Equivalent JSON / JS Object / Python `dict` |
+| :--- | :--- | :--- |
+| **Dictionary (Mapping)** | `key: value` (colon + space) | `{"key": "value"}` |
+| **Array (Sequence)** | `- item` (dash + space) | `["item"]` |
+| **Nested Dictionary** | Indent 2 spaces under parent key | `{"parent": {"child": "val"}}` |
+| **Array of Dictionaries** | `-` followed by indented `key: val` | `[{"name": "a"}, {"name": "b"}]` |
+| **Inline Array (Flow Style)** | `["a", "b"]` | `["a", "b"]` |
+| **Inline Dictionary (Flow Style)** | `{k1: v1, k2: v2}` | `{"k1": "v1", "k2": "v2"}` |
+| **Comment** | `# ignored by parser` | *(Not supported in JSON)* |
+
+### 8.2 Breaking Down Every YAML Structure Using Docker Compose
+
+#### A. Nested Dictionaries (`services` -> `mongodb` -> `environment`)
+Every time a key has no value on the same line and the next line is indented by 2 spaces, you are opening a **nested dictionary**.
+
+**YAML:**
+```yaml
+services:
+  mongodb:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+```
+
+**What it actually parses into (Dictionary inside Dictionary):**
+```json
+{
+  "services": {
+    "mongodb": {
+      "image": "mongo:7",
+      "environment": {
+        "MONGO_INITDB_ROOT_USERNAME": "admin",
+        "MONGO_INITDB_ROOT_PASSWORD": "password"
+      }
+    }
+  }
+}
+```
+
+#### B. Arrays / Lists (`ports`, `volumes`, `depends_on`, `command`)
+Every line starting with `- ` (hyphen **plus a space**) adds an element to an **array**.
+
+**YAML:**
+```yaml
+services:
+  api:
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8443:8443"
+    depends_on:
+      - mongodb
+      - redis
+    command: ["node", "server.js", "--port", "8000"]
+```
+
+**What it actually parses into (Arrays inside a Dictionary):**
+```json
+{
+  "services": {
+    "api": {
+      "ports": [
+        "127.0.0.1:8000:8000",
+        "127.0.0.1:8443:8443"
+      ],
+      "depends_on": ["mongodb", "redis"],
+      "command": ["node", "server.js", "--port", "8000"]
+    }
+  }
+}
+```
+
+#### C. `environment` as a Dictionary vs. an Array
+Docker Compose accepts `environment` in **either** format—both produce the same key-value pairs inside the container:
+
+```yaml
+# Dictionary style (most readable)
+environment:
+  DB_HOST: mongodb
+  DB_PORT: "27017"
+
+# Array of "KEY=VALUE" strings style (matches `docker run -e`)
+environment:
+  - DB_HOST=mongodb
+  - DB_PORT=27017
+```
+
+#### D. Array of Dictionaries (Used in `configs`, `secrets`, `ports` long syntax)
+When you see `- ` followed by `key: value`, you are creating a **list of objects**:
+
+**YAML:**
+```yaml
+ports:
+  - target: 80
+    published: 8080
+    protocol: tcp
+  - target: 443
+    published: 8443
+    protocol: tcp
+```
+
+**Equivalent JSON:**
+```json
+{
+  "ports": [
+    { "target": 80, "published": 8080, "protocol": "tcp" },
+    { "target": 443, "published": 8443, "protocol": "tcp" }
+  ]
+}
+```
+
+### 8.3 Common YAML Gotchas That Break `compose.yaml`
+1. **Tabs instead of spaces:** YAML rejects tab indentation. Always use **2 spaces**.
+2. **Missing space after `:` or `-`:**
+   - Wrong: `image:mongo` or `-mongodb` (parsed as one plain string)
+   - Right: `image: mongo` and `- mongodb`
+3. **Unquoted numbers, booleans, and colons:**
+   - YAML auto-types `yes`/`no`/`on`/`off`/`true`/`false` as booleans and `27017` as an integer.
+   - Always quote port mappings (`"8080:8081"`, `"127.0.0.1:27017:27017"`) and string env values (`"27017"`, `"true"`) so YAML doesn't coerce them unexpectedly.
+4. **Empty value means `null` (or empty dictionary):**
+   ```yaml
+   volumes:
+     mongo-data:   # Top-level key with empty/null value tells Compose to create a default named volume
+   ```
+5. **Validate before running:** Run `docker compose config` to verify your indentation and see the exact parsed structure before starting containers.
